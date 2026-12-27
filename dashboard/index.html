@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>dsh-plugin-memory-bridge · Virtual-Memory Compaction Lab</title>
+  <style>
+    :root {
+      --bg: #080c14;
+      --bg-grid: rgba(30, 41, 59, 0.42);
+      --panel: #101726;
+      --panel-2: #151f32;
+      --border: #243249;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --amber: #f59e0b;
+      --blue: #38bdf8;
+      --green: #10b981;
+      --red: #f43f5e;
+      --purple: #a78bfa;
+      --mono: 'Cascadia Code', 'Fira Code', Consolas, monospace;
+      --sans: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans);
+      color: var(--text);
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(var(--bg-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+      background-size: 32px 32px;
+      min-height: 100vh;
+      padding: 24px 28px 48px;
+    }
+    .wrap { max-width: 1320px; margin: 0 auto; }
+
+    /* Top Header */
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 16px; padding: 18px 22px; margin-bottom: 18px;
+      background: linear-gradient(135deg, rgba(16,23,38,0.96), rgba(15,26,44,0.94));
+      border: 1px solid var(--border); border-radius: 14px;
+      position: relative; overflow: hidden;
+    }
+    header::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--amber), var(--blue), var(--green));
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand-icon {
+      width: 44px; height: 44px; border-radius: 10px;
+      background: #0b1120; border: 1px solid #334155;
+      display: grid; place-items: center; font-family: var(--mono);
+      font-weight: 800; color: var(--amber); font-size: 16px;
+    }
+    .brand h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+    .brand p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    select, button {
+      font-family: var(--sans); font-size: 13px; font-weight: 600;
+      border-radius: 8px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--text);
+      padding: 9px 14px; cursor: pointer; transition: all 0.2s ease;
+    }
+    button:hover, select:hover { border-color: var(--blue); }
+    .btn-primary {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #090d14; border: none; font-weight: 800;
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.28);
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 0 24px rgba(245, 158, 11, 0.48); }
+    .btn-ghost { background: transparent; color: var(--muted); }
+    .btn-ghost:hover { color: var(--text); }
+
+    /* Context Pressure Bar */
+    .pressure-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 18px; margin-bottom: 18px;
+    }
+    .pressure-top {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; margin-bottom: 8px;
+    }
+    .pressure-track {
+      height: 14px; background: #0a101d; border-radius: 999px;
+      border: 1px solid #1e293b; overflow: hidden; position: relative;
+    }
+    .pressure-fill {
+      height: 100%; width: 88%;
+      background: linear-gradient(90deg, #f59e0b, #f43f5e);
+      border-radius: 999px;
+      transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1), background 0.6s ease;
+    }
+    .pressure-fill.healthy {
+      background: linear-gradient(90deg, #10b981, #38bdf8);
+    }
+
+    /* KPI Grid */
+    .kpis {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px; margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 15px 18px; position: relative;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kpi-val {
+      font-family: var(--mono); font-size: 28px; font-weight: 800;
+      margin: 6px 0 4px; letter-spacing: -0.5px;
+    }
+    .kpi-sub { font-size: 11.5px; color: #64748b; }
+    .c-amber { color: var(--amber); }
+    .c-blue { color: var(--blue); }
+    .c-green { color: var(--green); }
+    .c-purple { color: var(--purple); }
+
+    /* Main Split Visualizer */
+    .split {
+      display: grid; grid-template-columns: 1.05fr 1fr; gap: 16px;
+      margin-bottom: 18px;
+    }
+    .pane {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .pane-head {
+      padding: 13px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(21, 31, 50, 0.72);
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13.5px; font-weight: 700;
+    }
+    .pane-body { padding: 14px; display: flex; flex-direction: column; gap: 10px; max-height: 520px; overflow-y: auto; }
+
+    /* Event Cards */
+    .msg-card {
+      padding: 11px 13px; border-radius: 10px;
+      background: #0c1322; border: 1px solid #1e293b;
+      transition: all 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      position: relative;
+    }
+    .msg-card.pinned { border-color: rgba(245, 158, 11, 0.7); background: rgba(245, 158, 11, 0.06); }
+    .msg-card.superseded { opacity: 0.45; text-decoration: line-through; border-style: dashed; }
+    .msg-card.paged-out {
+      opacity: 0.32; transform: translateY(6px) scale(0.97);
+      border-color: rgba(56, 189, 248, 0.45); border-style: dashed;
+    }
+    .msg-card.closed-todo { opacity: 0.38; border-color: rgba(16, 185, 129, 0.45); }
+    .msg-meta {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; margin-bottom: 6px;
+    }
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 5px;
+      font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    }
+    .b-cons { background: rgba(245,158,11,0.18); color: var(--amber); }
+    .b-dec { background: rgba(56,189,248,0.18); color: var(--blue); }
+    .b-todo { background: rgba(167,139,250,0.18); color: var(--purple); }
+    .b-tool { background: rgba(148,163,184,0.16); color: #cbd5e1; }
+    .b-err { background: rgba(244,63,94,0.18); color: var(--red); }
+    .b-done { background: rgba(16,185,129,0.18); color: var(--green); }
+    .msg-text { font-size: 12.8px; line-height: 1.52; color: #dbe5f3; word-break: break-word; }
+    .secret-redacted {
+      display: inline-block; padding: 1px 6px; border-radius: 4px;
+      background: rgba(244,63,94,0.22); color: #fda4af; font-family: var(--mono); font-size: 11.5px;
+    }
+
+    /* Right Tier Blocks */
+    .tier-box {
+      border-radius: 10px; padding: 12px 14px; background: #0c1322;
+      border: 1px solid #1e293b; opacity: 0; transform: translateY(10px);
+      transition: all 0.5s ease;
+    }
+    .tier-box.visible { opacity: 1; transform: translateY(0); }
+    .tier-box.t1 { border-left: 3px solid var(--amber); }
+    .tier-box.t2 { border-left: 3px solid var(--purple); }
+    .tier-box.t3 { border-left: 3px solid var(--green); }
+    .tier-title {
+      font-size: 12px; font-weight: 800; margin-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .tier-list { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: #e2e8f0; }
+    .tier-list li { line-height: 1.48; padding-left: 12px; position: relative; }
+    .tier-list li::before { content: "▸"; position: absolute; left: 0; color: var(--muted); }
+    .empty-hint {
+      text-align: center; padding: 48px 20px; color: var(--muted); font-size: 13px;
+    }
+
+    /* Swap Bay */
+    .swap-bay {
+      margin-top: 10px; border-radius: 10px; padding: 12px 14px;
+      background: #09101d; border: 1px dashed #2e4366;
+    }
+    .swap-controls { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .swap-input {
+      flex: 1; min-width: 180px; background: #0c1526; color: var(--text);
+      border: 1px solid var(--border); border-radius: 7px; padding: 8px 11px;
+      font-family: var(--mono); font-size: 12.5px;
+    }
+    .swap-chip {
+      font-family: var(--mono); font-size: 11px; padding: 4px 8px;
+      border-radius: 6px; background: #162238; color: var(--blue); border: 1px solid #263959;
+    }
+    .swap-result {
+      margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+      background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.45);
+      font-family: var(--mono); font-size: 12px; line-height: 1.5; display: none;
+      animation: pageIn 0.45s ease;
+    }
+    @keyframes pageIn {
+      0% { opacity: 0; transform: translateY(8px); box-shadow: 0 0 24px rgba(16,185,129,0.5); }
+      100% { opacity: 1; transform: translateY(0); box-shadow: none; }
+    }
+
+    /* Bottom Benchmark & Telemetry Panel */
+    .bottom-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+    .bar-row { margin-bottom: 13px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px; }
+    .bar-track { height: 18px; background: #0a101d; border-radius: 6px; overflow: hidden; border: 1px solid #1e293b; }
+    .bar-fill { height: 100%; border-radius: 5px; transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+    .report-pre {
+      background: #090e18; border: 1px solid #1e293b; border-radius: 8px;
+      padding: 12px; font-family: var(--mono); font-size: 11.8px; color: #cbd5e1;
+      line-height: 1.55; white-space: pre-wrap; margin-top: 10px;
+    }
+    .dropzone {
+      border: 1.5px dashed #334155; border-radius: 10px; padding: 14px 16px;
+      background: rgba(12, 20, 36, 0.72); text-align: center; cursor: pointer;
+      transition: all 0.2s ease; margin-bottom: 10px;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--blue); background: rgba(56, 189, 248, 0.08);
+    }
+    .step-pills {
+      display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px;
+      font-size: 11.5px; color: var(--muted);
+    }
+    .step-pill {
+      background: #141f34; border: 1px solid #243249; border-radius: 6px;
+      padding: 4px 8px;
+    }
+    .step-pill strong { color: var(--amber); margin-right: 4px; }
+    .action-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .btn-gh {
+      background: #1d2b44; border-color: #38bdf8; color: #e0f2fe;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 700;
+    }
+    .btn-gh:hover { background: #243656; }
+    .privacy-ok {
+      font-size: 11.5px; color: var(--green); margin-top: 6px;
+      display: flex; align-items: center; gap: 6px;
+    }
+
+    @media (max-width: 960px) {
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+      .split, .bottom-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="brand-icon">MB</div>
+      <div>
+        <h1>dsh-plugin-memory-bridge · 虚拟内存压缩实时面板</h1>
+        <p>0 LLM Tokens · 持久化多轮 carry_state · Swap 精确回捞 · 三级高可用兜底（v0.3.0）</p>
+      </div>
+    </div>
+    <div class="controls">
+      <select id="scenarioSelect" aria-label="选择演示场景">
+        <option value="zh">场景 A：中文多轮工程重构 + 重启续接</option>
+        <option value="en">场景 B：纯英文仓库重构 + 科普防误抽</option>
+        <option value="sec">场景 C：密钥全谱系脱敏 + 大日志报错风暴</option>
+      </select>
+      <button class="btn-primary" id="btnCompact">▶ 执行 0-Token 压缩</button>
+      <button class="btn-ghost" id="btnReset">↺ 重置</button>
+    </div>
+  </header>
+
+  <section class="pressure-card">
+    <div class="pressure-top">
+      <span id="pressureLabel"><strong>上下文窗口水位</strong> · 触发自动压缩阈值（80%）</span>
+      <span id="pressureText" style="font-family:var(--mono);color:var(--amber)">8,910 chars (88.0%)</span>
+    </div>
+    <div class="pressure-track"><div class="pressure-fill" id="pressureFill"></div></div>
+  </section>
+
+  <section class="kpis">
+    <div class="kpi">
+      <div class="kpi-label">冷区体积释放</div>
+      <div class="kpi-val c-green" id="kpiSaved">—</div>
+      <div class="kpi-sub" id="kpiChars">点击「执行 0-Token 压缩」查看</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">压缩阶段 LLM 消耗</div>
+      <div class="kpi-val c-blue" id="kpiTokens">0</div>
+      <div class="kpi-sub">对比标准 LLM 摘要 4 轮 44,206 Tokens</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">本地纯 JS 压缩耗时</div>
+      <div class="kpi-val c-amber" id="kpiLatency">—</div>
+      <div class="kpi-sub">零 Python 依赖 · 打包仅 20 kB</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Swap 卸载 &amp; 状态持久化</div>
+      <div class="kpi-val c-purple" id="kpiSwap">0 条</div>
+      <div class="kpi-sub">~/.dsh/memory-bridge-swap/*.state.json</div>
+    </div>
+  </section>
+
+  <section class="split">
+    <div class="pane">
+      <div class="pane-head">
+        <span>📥 原始冷区对话轨迹（压缩前）</span>
+        <span id="leftBadge" style="font-family:var(--mono);font-size:12px;color:var(--muted)">待压缩</span>
+      </div>
+      <div class="pane-body" id="rawFeed"></div>
+    </div>
+
+    <div class="pane">
+      <div class="pane-head">
+        <span>⚡ 虚拟内存分层 Checkpoint + Swap 回捞</span>
+        <span id="prefixHash" style="font-family:var(--mono);font-size:11.5px;color:var(--green)">prefix_hash: pending</span>
+      </div>
+      <div class="pane-body">
+        <div id="emptyState" class="empty-hint">点击右上角 <strong>「▶ 执行 0-Token 压缩」</strong>，观察冷区如何完成 6 类事件归约、密钥脱敏与 Swap 换页。</div>
+
+        <div class="tier-box t1" id="tier1Box" style="display:none">
+          <div class="tier-title"><span class="c-amber">Tier 1 · 核心约束与已定决策（稳定前缀）</span><span style="color:var(--muted)">KV 缓存友好</span></div>
+          <ul class="tier-list" id="tier1List"></ul>
+        </div>
+
+        <div class="tier-box t2" id="tier2Box" style="display:none">
+          <div class="tier-title"><span class="c-purple">Tier 2 · 未闭环任务（跨文件防误关）</span><span style="color:var(--muted)">硬保留区</span></div>
+          <ul class="tier-list" id="tier2List"></ul>
+        </div>
+
+        <div class="tier-box t3" id="tier3Box" style="display:none">
+          <div class="tier-title"><span class="c-green">Tier 3 · 精选进展 / 否决墓碑 / 探索折叠</span><span style="color:var(--muted)">自适应预算</span></div>
+          <ul class="tier-list" id="tier3List"></ul>
+        </div>
+
+        <div class="swap-bay" id="swapBay" style="display:none">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700">
+            <span class="c-blue">💾 Virtual Swap 精确回捞（memory_bridge_swap_recall）</span>
+            <span style="color:var(--muted);font-family:var(--mono)">Page-In</span>
+          </div>
+          <div class="swap-controls">
+            <input class="swap-input" id="swapQuery" placeholder="输入常量、报错码或文件名回捞..." />
+            <button id="btnRecall" style="background:#16253f;border-color:var(--blue);color:var(--blue)">🔍 回捞</button>
+          </div>
+          <div class="swap-controls" id="swapChips"></div>
+          <div class="swap-result" id="swapResult"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bottom-grid">
+    <div class="pane">
+      <div class="pane-head">
+        <span>📊 20 题多轮端到端续答实测对比（qwen-flash · 4 段 × 4 轮）</span>
+        <span style="font-size:11.5px;color:var(--muted)">data/bench/compactor_live_e2e.json</span>
+      </div>
+      <div class="pane-body">
+        <div class="bar-row">
+          <div class="bar-head"><span><strong>MB Compactor + Swap（本方案）</strong></span><span class="c-green" style="font-family:var(--mono)">19/20 (95%) · 0 LLM Tokens</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:95%;background:linear-gradient(90deg,#10b981,#38bdf8)"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>标准 LLM 滚动摘要（dsh-compaction-basic 同类）</span><span class="c-amber" style="font-family:var(--mono)">16/20 (80%) · 44,206 Tokens</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:80%;background:linear-gradient(90deg,#f59e0b,#fb923c)"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>传统滚动截断（Truncation Baseline）</span><span style="color:var(--red);font-family:var(--mono)">5/20 (25%) · 0 LLM Tokens</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:25%;background:var(--red)"></div></div>
+        </div>
+        <p style="font-size:12px;color:var(--muted);line-height:1.6;margin-top:4px">
+          分维度表现：硬约束留存 <strong>4/4</strong>、决策改口追踪 <strong>4/4</strong>、Swap 细节回捞 <strong>4/4</strong>、无答案拒答 <strong>4/4</strong>、动态待办闭环 <strong>3/4</strong>（标准 LLM 摘要在动态待办仅 1/4）。
+        </p>
+      </div>
+    </div>
+
+    <div class="pane">
+      <div class="pane-head">
+        <span>🧾 上传我的脱敏统计（帮助优化插件）</span>
+        <span id="statsSourceBadge" style="font-size:11px;font-family:var(--mono);color:var(--muted)">示例数据</span>
+      </div>
+      <div class="pane-body">
+        <div class="step-pills">
+          <span class="step-pill"><strong>1</strong>拖入本机 <code>_stats.json</code></span>
+          <span class="step-pill"><strong>2</strong>肉眼确认零隐私</span>
+          <span class="step-pill"><strong>3</strong>一键预填提交 / 复制回帖</span>
+        </div>
+
+        <div class="dropzone" id="dropzone">
+          <input type="file" id="statsFileInput" accept=".json,application/json" style="display:none" />
+          <div style="font-size:13px;font-weight:700;color:var(--text)">📂 点击选择或拖拽 <code>_stats.json</code> 到这里</div>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:4px;font-family:var(--mono)">
+            路径：~/.dsh/memory-bridge-swap/_stats.json（Win: %USERPROFILE%\.dsh\memory-bridge-swap\_stats.json）
+          </div>
+        </div>
+
+        <div class="privacy-ok" id="privacyCheck">✓ 隐私校验通过：仅含纯数字计数器（0 对话原文 / 0 代码 / 0 文件路径）</div>
+        <pre class="report-pre" id="statsPre"></pre>
+
+        <div class="action-row">
+          <button id="btnCopyReport" style="background:#16253f;border-color:var(--amber);color:var(--amber)">📋 复制 Markdown 报告</button>
+          <a id="btnGithubIssue" class="btn-gh" href="#" target="_blank" rel="noopener">🚀 一键预填 GitHub 反馈 Issue</a>
+          <a id="btnFormLink" class="btn-gh" href="#" target="_blank" rel="noopener" style="display:none;border-color:var(--green);color:#d1fae5">📝 国内问卷直投</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const SCENARIOS = {
+  zh: {
+    rawChars: 8910, compactedChars: 413, latencyMs: 18.4, hash: "9f4c2a7e1b80d312",
+    items: [
+      { kind: "cons", tag: "硬约束", role: "user", text: "硬约束：严禁改动 v2_final 默认参数，大体积数据集必须留在 E 盘。", action: "pinned" },
+      { kind: "dec", tag: "初始决策", role: "assistant", text: "初始方案定为在 app/core/cache.py 使用 Redis 缓存热记忆。", action: "superseded" },
+      { kind: "todo", tag: "待办 #1", role: "assistant", text: "待会儿需要补齐 app/core/parser.py 单测。", action: "closed-todo" },
+      { kind: "todo", tag: "待办 #2", role: "assistant", text: "另外别忘了回头更新 docs/GUIDE.md。", action: "pinned" },
+      { kind: "tool", tag: "read_file · 8,120字", role: "tool", text: "app/core/store.py (320 行扫描代码 ... 尾部常量 MAX_WAL_FRAMES = 4096)", action: "paged-out" },
+      { kind: "done", tag: "验收通过", role: "assistant", text: "app/core/parser.py 单测已补齐并 18 passed 全部通过。", action: "paged-out" },
+      { kind: "dec", tag: "最新决策", role: "assistant", text: "复盘后决定放弃 Redis，改用本地 SQLite WAL 存储 app/core/cache.py。", action: "pinned" },
+    ],
+    tier1: [
+      "用户约束：严禁改动 v2_final 默认参数，大体积数据集必须留在 E 盘。",
+      "决策：复盘后决定放弃 Redis，改用本地 SQLite WAL 存储 app/core/cache.py。"
+    ],
+    tier2: [
+      "待办：别忘了回头更新 docs/GUIDE.md。（parser.py 已自动闭环消除）"
+    ],
+    tier3: [
+      "[已否决/替代] 初始方案定为在 app/core/cache.py 使用 Redis 缓存热记忆。",
+      "[只读探索×1] app/core/store.py 原文 8,120 字，细节已头尾保真卸载 Swap。"
+    ],
+    swap: [
+      { needle: "MAX_WAL_FRAMES", content: "[exploration|step=3|active] files=app/core/store.py\ndef scan_rows(): return []\n…[中间省略]…\nMAX_WAL_FRAMES = 4096" },
+      { needle: "Redis", content: "[decision|step=1|superseded] files=app/core/cache.py\n初始方案定为在 app/core/cache.py 使用 Redis 缓存热记忆。" }
+    ]
+  },
+  en: {
+    rawChars: 10596, compactedChars: 564, latencyMs: 13.5, hash: "3b7e91d4a02c5f88",
+    items: [
+      { kind: "cons", tag: "Constraint", role: "user", text: "Strict rule: never modify config/prod.yaml directly, always use env vars.", action: "pinned" },
+      { kind: "dec", tag: "Initial Dec", role: "assistant", text: "Architecture: we will use Postgres in src/db/pool.ts for session storage.", action: "superseded" },
+      { kind: "todo", tag: "TODO #1", role: "assistant", text: "Still need to add unit tests in tests/auth.test.ts", action: "closed-todo" },
+      { kind: "todo", tag: "TODO #2", role: "assistant", text: "and remember to update docs/API.md.", action: "pinned" },
+      { kind: "tool", tag: "read_file · 9,600ch", role: "tool", text: "src/db/pool.ts (260 lines ... export const POOL_TIMEOUT_MS = 12345)", action: "paged-out" },
+      { kind: "done", tag: "Tests Pass", role: "assistant", text: "Implemented tests/auth.test.ts and all 24 tests passed.", action: "paged-out" },
+      { kind: "dec", tag: "New Dec", role: "assistant", text: "Switched to SQLite WAL in src/db/pool.ts instead of Postgres.", action: "pinned" },
+    ],
+    tier1: [
+      "用户约束：Strict rule: never modify config/prod.yaml directly, always use env vars.",
+      "决策：Switched to SQLite WAL in src/db/pool.ts instead of Postgres."
+    ],
+    tier2: [
+      "待办：and remember to update docs/API.md.（tests/auth.test.ts 已精准闭环）"
+    ],
+    tier3: [
+      "[已否决/替代] Architecture: we will use Postgres in src/db/pool.ts for session storage.",
+      "[只读探索×1] src/db/pool.ts 原文 9,600 字，细节已卸载 Swap。"
+    ],
+    swap: [
+      { needle: "POOL_TIMEOUT_MS", content: "[exploration|step=3|active] files=src/db/pool.ts\nexport function query() { return []; }\n…[中间省略]…\nexport const POOL_TIMEOUT_MS = 12345;" },
+      { needle: "Postgres", content: "[decision|step=1|superseded] files=src/db/pool.ts\nArchitecture: we will use Postgres in src/db/pool.ts for session storage." }
+    ]
+  },
+  sec: {
+    rawChars: 1950, compactedChars: 202, latencyMs: 5.6, hash: "c81d4e09aa72f401",
+    items: [
+      { kind: "cons", tag: "密钥拦截", role: "user", text: "必须确保任何密钥绝不入库，测试令牌 sk-test1234567890abcdef123456 仅用于本地调试。", action: "pinned", secret: true },
+      { kind: "err", tag: "Traceback", role: "tool", text: "pytest 失败：200 行堆栈 ... ValueError: ERR_CODE_8848 invalid payload", action: "paged-out" },
+      { kind: "done", tag: "修复通过", role: "tool", text: "pytest 复跑：42 passed in 1.2s (exit_code=0)", action: "paged-out" },
+    ],
+    tier1: [
+      "用户约束：必须确保任何密钥绝不入库，测试令牌 [REDACTED_SECRET] 仅用于本地调试。"
+    ],
+    tier2: [
+      "（当前无未闭环任务或遗留报错）"
+    ],
+    tier3: [
+      "[已解决] [run_command] 失败: ValueError: ERR_CODE_8848 invalid payload（于第 2 步验证通过）"
+    ],
+    swap: [
+      { needle: "ERR_CODE_8848", content: "[error_fix|step=1|resolved] Traceback (most recent call last):\n…[中间省略]…\nValueError: ERR_CODE_8848 invalid payload" }
+    ]
+  }
+};
+
+let currentKey = "zh";
+let isCompacted = false;
+
+const $ = (id) => document.getElementById(id);
+
+function renderRaw() {
+  const sc = SCENARIOS[currentKey];
+  isCompacted = false;
+  $("rawFeed").innerHTML = sc.items.map((it, i) => `
+    <div class="msg-card" id="raw-${i}">
+      <div class="msg-meta">
+        <span class="badge b-${it.kind}">${it.tag}</span>
+        <span style="color:var(--muted);font-family:var(--mono)">step #${i} · ${it.role}</span>
+      </div>
+      <div class="msg-text" id="raw-txt-${i}">${it.text}</div>
+    </div>
+  `).join("");
+  $("pressureFill").style.width = "88%";
+  $("pressureFill").classList.remove("healthy");
+  $("pressureText").textContent = `${sc.rawChars.toLocaleString()} chars (88.0%)`;
+  $("pressureText").style.color = "var(--amber)";
+  $("leftBadge").textContent = `${sc.items.length} 条冷记录`;
+  $("prefixHash").textContent = "prefix_hash: pending";
+  $("kpiSaved").textContent = "—";
+  $("kpiChars").textContent = `${sc.rawChars.toLocaleString()} chars 待压缩`;
+  $("kpiLatency").textContent = "—";
+  $("kpiSwap").textContent = "0 条";
+  $("emptyState").style.display = "block";
+  ["tier1Box", "tier2Box", "tier3Box", "swapBay"].forEach((id) => {
+    $(id).style.display = "none";
+    $(id).classList.remove("visible");
+  });
+  $("swapResult").style.display = "none";
+}
+
+function runCompactAnimation() {
+  const sc = SCENARIOS[currentKey];
+  isCompacted = true;
+  const ratio = ((sc.compactedChars / sc.rawChars) * 100).toFixed(1);
+  const savedPct = (100 - Number(ratio)).toFixed(1);
+
+  sc.items.forEach((it, i) => {
+    setTimeout(() => {
+      const el = $(`raw-${i}`);
+      if (!el) return;
+      el.classList.add(it.action);
+      if (it.secret) {
+        $(`raw-txt-${i}`).innerHTML = it.text.replace(
+          /sk-[A-Za-z0-9]+/,
+          '<span class="secret-redacted">[REDACTED_SECRET]</span>'
+        );
+      }
+    }, i * 75);
+  });
+
+  setTimeout(() => {
+    $("pressureFill").style.width = `${Math.max(4, Number(ratio))}%`;
+    $("pressureFill").classList.add("healthy");
+    $("pressureText").textContent = `${sc.compactedChars.toLocaleString()} chars (${ratio}%) · 释放 ${savedPct}%`;
+    $("pressureText").style.color = "var(--green)";
+    $("leftBadge").textContent = "已完成换页归约";
+    $("prefixHash").textContent = `prefix_hash: ${sc.hash}`;
+    $("kpiSaved").textContent = `${savedPct}%`;
+    $("kpiChars").textContent = `${sc.rawChars.toLocaleString()} → ${sc.compactedChars.toLocaleString()} chars`;
+    $("kpiLatency").textContent = `${sc.latencyMs} ms`;
+    $("kpiSwap").textContent = `${sc.swap.length} 槽位`;
+
+    $("emptyState").style.display = "none";
+    $("tier1List").innerHTML = sc.tier1.map((t) => `<li>${t}</li>`).join("");
+    $("tier2List").innerHTML = sc.tier2.map((t) => `<li>${t}</li>`).join("");
+    $("tier3List").innerHTML = sc.tier3.map((t) => `<li>${t}</li>`).join("");
+
+    ["tier1Box", "tier2Box", "tier3Box"].forEach((id, idx) => {
+      $(id).style.display = "block";
+      setTimeout(() => $(id).classList.add("visible"), idx * 120 + 40);
+    });
+
+    $("swapBay").style.display = "block";
+    $("swapQuery").value = sc.swap[0].needle;
+    $("swapChips").innerHTML = sc.swap.map((s) =>
+      `<button class="swap-chip" data-needle="${s.needle}">⚡ 探针: ${s.needle}</button>`
+    ).join("");
+    document.querySelectorAll(".swap-chip").forEach((btn) => {
+      btn.onclick = () => {
+        $("swapQuery").value = btn.dataset.needle;
+        runSwapRecall();
+      };
+    });
+  }, 240);
+}
+
+function runSwapRecall() {
+  const sc = SCENARIOS[currentKey];
+  const q = ($("swapQuery").value || "").trim().toLowerCase();
+  const hit = sc.swap.find((s) => s.needle.toLowerCase().includes(q) || s.content.toLowerCase().includes(q));
+  const box = $("swapResult");
+  box.style.display = "none";
+  void box.offsetWidth;
+  if (hit) {
+    box.style.borderColor = "rgba(16, 185, 129, 0.55)";
+    box.innerHTML = `<div style="color:var(--green);margin-bottom:4px">✓ Page-In 精确命中（source: exact_needle · score: 0.8500）</div>${hit.content.replace(/\n/g, "<br>")}`;
+  } else {
+    box.style.borderColor = "rgba(245, 158, 11, 0.55)";
+    box.innerHTML = `<span style="color:var(--amber)">未在当前场景 Swap 中找到 "${q}"，试试点击上方快捷探针。</span>`;
+  }
+  box.style.display = "block";
+}
+
+// 发布前只需修改此处：填入你的 GitHub 仓库（owner/repo）和可选国内问卷链接
+const FEEDBACK_CONFIG = {
+  githubRepo: "hsr0719/dsh-plugin-memory-bridge",
+  formUrl: "", // 可选：飞书多维表格 / 腾讯问卷链接（填入后自动显示「国内问卷直投」按钮）
+};
+
+let currentMarkdownReport = "";
+
+function formatStatsOutputs(st) {
+  const total = Number(st.totalCompactions || 0);
+  const jsCnt = Number(st.standaloneCompactions || 0);
+  const pyCnt = Number(st.remoteCompactions || 0);
+  const llmCnt = Number(st.llmFallbacks || 0);
+  const raw = Number(st.totalColdRawChars || 0);
+  const comp = Number(st.totalCompactedColdChars || 0);
+  const savedTok = Number(st.estimatedSavedTokens || 0);
+  const recalls = Number(st.swapRecalls || 0);
+  const avgMs = total ? (Number(st.totalLatencyMs || 0) / total).toFixed(1) : "0.0";
+  const ratioNum = raw ? Math.min(1, comp / raw) : 0;
+  const savedPct = raw ? ((1 - ratioNum) * 100).toFixed(1) : "0.0";
+  const ratioPct = raw ? (ratioNum * 100).toFixed(1) + "%" : "n/a";
+  const filled = Math.round((1 - ratioNum) * 20);
+  const bar = "█".repeat(Math.max(0, filled)) + "░".repeat(Math.max(0, 20 - filled));
+
+  const card = [
+    "╭──────────────────────────────────────────────────────╮",
+    "│  dsh-plugin-memory-bridge · Virtual-Memory Stats     │",
+    "├──────────────────────────────────────────────────────┤",
+    `│  累计压缩次数   : ${String(total).padEnd(6)} (JS:${jsCnt} / Py:${pyCnt} / LLM:${llmCnt})`,
+    `│  冷区释放比例   : [${bar}] ${savedPct}%`,
+    `│  估算节省 Token : ~${savedTok.toLocaleString("en-US")} Tokens (0 LLM Cost)`,
+    `│  Swap 精确回捞  : ${recalls} 次`,
+    `│  平均压缩延迟   : ${avgMs} ms`,
+    "╰──────────────────────────────────────────────────────╯",
+  ].join("\n");
+
+  const markdown = [
+    "### dsh-plugin-memory-bridge 脱敏使用统计",
+    `- 插件版本：${st.version || "0.3.0"}`,
+    `- 累计压缩次数：${total}（内置纯JS: ${jsCnt} / Python后端: ${pyCnt} / LLM降级: ${llmCnt}）`,
+    `- 平均冷区压缩比：${ratioPct}（释放 ${savedPct}%）`,
+    `- 估算累计节省 Token：~${savedTok.toLocaleString("en-US")}`,
+    `- Swap 回捞次数：${recalls}`,
+    `- 平均压缩耗时：${avgMs} ms`,
+  ].join("\n");
+
+  return { card, markdown };
+}
+
+function applyStats(st, sourceLabel) {
+  const { card, markdown } = formatStatsOutputs(st);
+  currentMarkdownReport = markdown;
+  $("statsPre").textContent = card;
+  $("statsSourceBadge").textContent = sourceLabel;
+  $("statsSourceBadge").style.color = sourceLabel.includes("示例") ? "var(--muted)" : "var(--green)";
+
+  const ghBtn = $("btnGithubIssue");
+  if (FEEDBACK_CONFIG.githubRepo) {
+    const title = encodeURIComponent("[Telemetry] dsh-plugin-memory-bridge 使用数据反馈");
+    const body = encodeURIComponent(markdown + "\n\n（可选补充你的使用感受 / 遇到的边界场景：）\n");
+    ghBtn.href = `https://github.com/${FEEDBACK_CONFIG.githubRepo}/issues/new?labels=telemetry&title=${title}&body=${body}`;
+    ghBtn.onclick = null;
+  } else {
+    ghBtn.href = "#";
+    ghBtn.onclick = async (e) => {
+      e.preventDefault();
+      try { await navigator.clipboard.writeText(currentMarkdownReport); } catch {}
+      alert("已将纯数字 Markdown 报告复制到剪贴板！\n\n提示：发布者可在 dashboard/index.html 的 FEEDBACK_CONFIG.githubRepo 中填入仓库地址，即可直达预填 GitHub Issue。");
+    };
+  }
+
+  if (FEEDBACK_CONFIG.formUrl) {
+    $("btnFormLink").style.display = "inline-flex";
+    $("btnFormLink").href = FEEDBACK_CONFIG.formUrl;
+  }
+}
+
+async function loadTelemetry() {
+  const demoStats = {
+    version: "0.3.0",
+    totalCompactions: 6,
+    standaloneCompactions: 6,
+    remoteCompactions: 0,
+    llmFallbacks: 0,
+    swapRecalls: 3,
+    totalColdRawChars: 21456,
+    totalCompactedColdChars: 1179,
+    estimatedSavedTokens: 8110,
+    totalLatencyMs: 78.6,
+  };
+  try {
+    const res = await fetch("/api/stats");
+    if (res.ok) {
+      const data = await res.json();
+      if (data.stats && data.stats.totalCompactions > 0) {
+        applyStats(data.stats, "已自动读取本机 _stats.json");
+        return;
+      }
+    }
+  } catch { /* 静态文件直接打开时使用内置示例 */ }
+  applyStats(demoStats, "内置示例数据");
+}
+
+function handleStatsFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || "{}"));
+      if (typeof parsed.totalCompactions !== "number") {
+        throw new Error("缺少 totalCompactions 字段");
+      }
+      applyStats(parsed, `已加载：${file.name}`);
+      $("privacyCheck").textContent = "✓ 已本地解析并过滤：仅提取 9 个纯数字统计字段，未读取任何其他内容";
+    } catch (err) {
+      $("privacyCheck").textContent = `⚠ 文件格式无效（请选择 _stats.json）：${err.message}`;
+      $("privacyCheck").style.color = "var(--amber)";
+    }
+  };
+  reader.readAsText(file, "utf-8");
+}
+
+const dropzone = $("dropzone");
+const fileInput = $("statsFileInput");
+dropzone.onclick = () => fileInput.click();
+fileInput.onchange = (e) => handleStatsFile(e.target.files?.[0]);
+dropzone.ondragover = (e) => { e.preventDefault(); dropzone.classList.add("dragover"); };
+dropzone.ondragleave = () => dropzone.classList.remove("dragover");
+dropzone.ondrop = (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+  handleStatsFile(e.dataTransfer?.files?.[0]);
+};
+
+$("scenarioSelect").onchange = (e) => { currentKey = e.target.value; renderRaw(); };
+$("btnCompact").onclick = runCompactAnimation;
+$("btnReset").onclick = renderRaw;
+$("btnRecall").onclick = runSwapRecall;
+$("btnCopyReport").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(currentMarkdownReport || $("statsPre").textContent);
+    $("btnCopyReport").textContent = "✓ 已复制 Markdown";
+    setTimeout(() => ($("btnCopyReport").textContent = "📋 复制 Markdown 报告"), 1500);
+  } catch {}
+};
+
+renderRaw();
+loadTelemetry();
+</script>
+</body>
+</html>

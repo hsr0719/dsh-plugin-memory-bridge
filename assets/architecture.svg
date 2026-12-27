@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 360" width="1040" height="360" role="img" aria-label="Virtual Memory Compaction Architecture">
+  <defs>
+    <linearGradient id="bgArch" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
+    </marker>
+    <style>
+      @keyframes flowDash {
+        to { stroke-dashoffset: -28; }
+      }
+      @keyframes reducerGlow {
+        0%, 100% { stroke-opacity: 0.72; }
+        50% { stroke-opacity: 1; }
+      }
+      .flow-line { stroke-dasharray: 8 6; animation: flowDash 1.2s linear infinite; }
+      .flow-line-slow { stroke-dasharray: 6 5; animation: flowDash 1.8s linear infinite; }
+      .reducer-box { animation: reducerGlow 2.6s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <rect width="1040" height="360" rx="16" fill="url(#bgArch)" stroke="#263449" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="40" fill="#f8fafc" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="18" font-weight="700">虚拟内存上下文压缩架构（Virtual-Memory Compaction + Swap）</text>
+  <text x="36" y="62" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="13">复用 DSH 官方 tokenMeter 与工具配对边界，仅替换 summarize() 摘要层</text>
+
+  <!-- Node 1: DSH Cold Region -->
+  <g transform="translate(36, 94)">
+    <rect width="186" height="114" rx="10" fill="#162032" stroke="#334155" stroke-width="1.5"/>
+    <text x="16" y="28" fill="#38bdf8" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">STEP 1 · DSH RUNTIME</text>
+    <text x="16" y="54" fill="#f8fafc" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700">预切冷区历史</text>
+    <text x="16" y="78" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">• tokenMeter 压力触发</text>
+    <text x="16" y="96" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">• 尾部热区原样保留</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <line class="flow-line" x1="224" y1="151" x2="264" y2="151" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrowBlue)"/>
+
+  <!-- Node 2: 6-Kind Event Reducer -->
+  <g transform="translate(272, 84)">
+    <rect class="reducer-box" width="268" height="134" rx="10" fill="#192336" stroke="#f59e0b" stroke-width="2"/>
+    <text x="16" y="26" fill="#f59e0b" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">STEP 2 · 0-TOKEN REDUCER</text>
+    <text x="16" y="50" fill="#f8fafc" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700">6 类事件归约 + 冲突替代</text>
+    <text x="16" y="74" fill="#cbd5e1" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">• Tier 1 稳定前缀：硬约束 / 已定决策</text>
+    <text x="16" y="93" fill="#cbd5e1" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">• Tier 2 未闭环任务 + 跨文件防误关</text>
+    <text x="16" y="112" fill="#cbd5e1" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">• Tier 3 墓碑 / 报错折叠 / 密钥脱敏</text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <line class="flow-line" x1="542" y1="151" x2="582" y2="151" stroke="#f59e0b" stroke-width="2.2" marker-end="url(#arrowAmber)"/>
+
+  <!-- Node 3: Compacted Checkpoint -->
+  <g transform="translate(590, 94)">
+    <rect width="200" height="114" rx="10" fill="#162032" stroke="#10b981" stroke-width="1.5"/>
+    <text x="16" y="28" fill="#10b981" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">STEP 3 · CHECKPOINT</text>
+    <text x="16" y="54" fill="#f8fafc" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700">原子提交轻量摘要</text>
+    <text x="16" y="78" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">• 动态自适应预算防超限</text>
+    <text x="16" y="96" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">• prefix_hash 利好 KV 缓存</text>
+  </g>
+
+  <!-- Arrow 3 -> 4 (Agent Loop) -->
+  <line class="flow-line" x1="792" y1="151" x2="830" y2="151" stroke="#10b981" stroke-width="2.2" marker-end="url(#arrowGreen)"/>
+
+  <!-- Node 4: Agent Continue -->
+  <g transform="translate(838, 94)">
+    <rect width="166" height="114" rx="10" fill="#162032" stroke="#334155" stroke-width="1.5"/>
+    <text x="16" y="28" fill="#a78bfa" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">STEP 4 · RESUME</text>
+    <text x="16" y="54" fill="#f8fafc" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700">无损续跑任务</text>
+    <text x="16" y="78" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">• 约束零漂移</text>
+    <text x="16" y="96" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">• 按需回捞冷细节</text>
+  </g>
+
+  <!-- Bottom Layer: Persistent carry_state + Swap + Fallback -->
+  <line class="flow-line-slow" x1="350" y1="218" x2="350" y2="254" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arrowAmber)"/>
+  <line class="flow-line-slow" x1="470" y1="218" x2="470" y2="254" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <path class="flow-line-slow" d="M 730 296 L 920 296 L 920 214" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrowGreen)"/>
+
+  <!-- Bottom Card A: carry_state -->
+  <g transform="translate(36, 260)">
+    <rect width="360" height="72" rx="10" fill="#0f172a" stroke="#334155"/>
+    <text x="16" y="26" fill="#f59e0b" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">PERSISTENT STATE · ~/.dsh/memory-bridge-swap/*.state.json</text>
+    <text x="16" y="50" fill="#cbd5e1" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12.5">跨轮不可变 carry_state 磁盘持久化，重启不断链、杜绝复印机失真</text>
+  </g>
+
+  <!-- Bottom Card B: Swap Recall -->
+  <g transform="translate(416, 260)">
+    <rect width="330" height="72" rx="10" fill="#0f172a" stroke="#334155"/>
+    <text x="16" y="26" fill="#38bdf8" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">SWAP RECALL · memory_bridge_swap_recall</text>
+    <text x="16" y="50" fill="#cbd5e1" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12.5">冷区头尾保真卸载，常量/报错码/千分位数字精准回捞</text>
+  </g>
+
+  <!-- Bottom Card C: 3-tier fallback badge -->
+  <g transform="translate(766, 260)">
+    <rect width="238" height="72" rx="10" fill="#0f172a" stroke="#334155"/>
+    <text x="16" y="26" fill="#a78bfa" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">3-TIER HIGH AVAILABILITY</text>
+    <text x="16" y="50" fill="#cbd5e1" font-family="'Cascadia Code', Consolas, monospace" font-size="11.5">remote → standalone → LLM</text>
+  </g>
+</svg>

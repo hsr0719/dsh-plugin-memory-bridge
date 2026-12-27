@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="dsh-plugin-memory-bridge Hero Banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17"/>
+      <stop offset="55%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#0d1320"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="cardBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#182234" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#101827" stop-opacity="0.92"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1e293b" stroke-width="1" opacity="0.55"/>
+    </pattern>
+    <style>
+      @keyframes pulseDot {
+        0%, 100% { opacity: 0.45; transform: scale(1); }
+        50% { opacity: 1; transform: scale(1.28); }
+      }
+      @keyframes shimmerBar {
+        0% { transform: translateX(-180px); opacity: 0; }
+        30% { opacity: 0.65; }
+        100% { transform: translateX(1200px); opacity: 0; }
+      }
+      .dot-pulse { animation: pulseDot 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+      .dot-pulse-2 { animation: pulseDot 2.4s ease-in-out 0.6s infinite; transform-box: fill-box; transform-origin: center; }
+      .dot-pulse-3 { animation: pulseDot 2.4s ease-in-out 1.2s infinite; transform-box: fill-box; transform-origin: center; }
+      .dot-pulse-4 { animation: pulseDot 2.4s ease-in-out 1.8s infinite; transform-box: fill-box; transform-origin: center; }
+      .scanline { animation: shimmerBar 5.5s linear infinite; }
+    </style>
+  </defs>
+
+  <!-- Background + subtle blueprint grid -->
+  <rect width="1200" height="360" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="360" rx="18" fill="url(#grid)"/>
+  <rect class="scanline" x="0" y="0" width="160" height="360" fill="url(#accent)" opacity="0.045"/>
+  <rect x="1" y="1" width="1198" height="358" rx="17" fill="none" stroke="#263449" stroke-width="1.5"/>
+
+  <!-- Top accent bar -->
+  <rect x="48" y="34" width="76" height="4" rx="2" fill="url(#accent)"/>
+  <text x="136" y="40" fill="#94a3b8" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" letter-spacing="1.6">DEEPSEEK HARNESS · CORDIS NATIVE PLUGIN</text>
+
+  <!-- Left: Title & Subtitle -->
+  <text x="48" y="106" fill="#f8fafc" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="42" font-weight="800" letter-spacing="-0.6">dsh-plugin-memory-bridge</text>
+  <text x="48" y="144" fill="#cbd5e1" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="500">零 LLM 消耗 · 零外部依赖的虚拟内存上下文压缩插件</text>
+  <text x="48" y="174" fill="#94a3b8" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14.5">Virtual-memory compaction with persistent multi-round carry_state &amp; exact Swap recall</text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(48, 206)" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600">
+    <rect x="0" y="0" width="132" height="30" rx="6" fill="#1e293b" stroke="#334155"/>
+    <circle class="dot-pulse" cx="16" cy="15" r="4" fill="#f59e0b"/>
+    <text x="28" y="20" fill="#e2e8f0">0 LLM Tokens</text>
+
+    <rect x="144" y="0" width="142" height="30" rx="6" fill="#1e293b" stroke="#334155"/>
+    <circle class="dot-pulse-2" cx="160" cy="15" r="4" fill="#38bdf8"/>
+    <text x="172" y="20" fill="#e2e8f0">Zero Python Deps</text>
+
+    <rect x="298" y="0" width="150" height="30" rx="6" fill="#1e293b" stroke="#334155"/>
+    <circle class="dot-pulse-3" cx="314" cy="15" r="4" fill="#10b981"/>
+    <text x="326" y="20" fill="#e2e8f0">Local Swap Recall</text>
+
+    <rect x="460" y="0" width="146" height="30" rx="6" fill="#1e293b" stroke="#334155"/>
+    <circle class="dot-pulse-4" cx="476" cy="15" r="4" fill="#a78bfa"/>
+    <text x="488" y="20" fill="#e2e8f0">3-Tier Fallback</text>
+  </g>
+
+  <!-- Bottom install command strip -->
+  <g transform="translate(48, 266)">
+    <rect x="0" y="0" width="540" height="46" rx="8" fill="#090d14" stroke="#263449"/>
+    <text x="18" y="28" fill="#f59e0b" font-family="'Cascadia Code', 'Fira Code', Consolas, monospace" font-size="14" font-weight="700">$</text>
+    <text x="36" y="28" fill="#e2e8f0" font-family="'Cascadia Code', 'Fira Code', Consolas, monospace" font-size="14">npm i dsh-plugin-memory-bridge</text>
+    <rect x="438" y="10" width="88" height="26" rx="5" fill="#1e293b"/>
+    <text x="482" y="27" text-anchor="middle" fill="#38bdf8" font-family="'Cascadia Code', Consolas, monospace" font-size="12" font-weight="700">v0.3.0</text>
+  </g>
+
+  <!-- Right: 2x2 Metric Cards -->
+  <g transform="translate(690, 56)">
+    <!-- Card 1 -->
+    <rect x="0" y="0" width="224" height="116" rx="12" fill="url(#cardBg)" stroke="#2a3950"/>
+    <text x="20" y="30" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600">20 题多轮续答准确率</text>
+    <text x="20" y="76" fill="#f59e0b" font-family="'Segoe UI', sans-serif" font-size="38" font-weight="800">95%</text>
+    <text x="114" y="74" fill="#10b981" font-family="'Segoe UI', sans-serif" font-size="14" font-weight="700">+15pp</text>
+    <text x="20" y="100" fill="#64748b" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">对比标准 LLM 摘要 80%</text>
+
+    <!-- Card 2 -->
+    <rect x="240" y="0" width="224" height="116" rx="12" fill="url(#cardBg)" stroke="#2a3950"/>
+    <text x="260" y="30" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600">压缩阶段 LLM 消耗</text>
+    <text x="260" y="76" fill="#38bdf8" font-family="'Segoe UI', sans-serif" font-size="38" font-weight="800">0</text>
+    <text x="292" y="74" fill="#cbd5e1" font-family="'Segoe UI', sans-serif" font-size="15" font-weight="600">Tokens</text>
+    <text x="260" y="100" fill="#64748b" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">标准摘要 4 轮消耗 44,206</text>
+
+    <!-- Card 3 -->
+    <rect x="0" y="132" width="224" height="116" rx="12" fill="url(#cardBg)" stroke="#2a3950"/>
+    <text x="20" y="162" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600">冷区压缩比（中/英）</text>
+    <text x="20" y="208" fill="#10b981" font-family="'Segoe UI', sans-serif" font-size="36" font-weight="800">4.6%</text>
+    <text x="20" y="232" fill="#64748b" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">中文 4.6% · 纯英 5.3%</text>
+
+    <!-- Card 4 -->
+    <rect x="240" y="132" width="224" height="116" rx="12" fill="url(#cardBg)" stroke="#2a3950"/>
+    <text x="260" y="162" fill="#94a3b8" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600">纯 JS 本地压缩延迟</text>
+    <text x="260" y="208" fill="#e2e8f0" font-family="'Segoe UI', sans-serif" font-size="36" font-weight="800">~15ms</text>
+    <text x="260" y="232" fill="#64748b" font-family="'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="12">打包体积仅 20 kB · 零依赖</text>
+  </g>
+</svg>

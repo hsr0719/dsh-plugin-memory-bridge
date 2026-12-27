@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="dsh-plugin-memory-bridge Logo">
+  <defs>
+    <linearGradient id="logoBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="logoAccent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#logoBg)" stroke="#334155" stroke-width="2"/>
+  <!-- Top memory tier bar -->
+  <rect x="26" y="28" width="76" height="16" rx="5" fill="#f59e0b"/>
+  <!-- Middle compressed tier -->
+  <rect x="26" y="54" width="54" height="16" rx="5" fill="#38bdf8"/>
+  <circle cx="94" cy="62" r="8" fill="#10b981"/>
+  <!-- Bottom swap layer -->
+  <rect x="26" y="80" width="76" height="20" rx="5" fill="none" stroke="url(#logoAccent)" stroke-width="3" stroke-dasharray="6 4"/>
+  <text x="64" y="94" text-anchor="middle" fill="#e2e8f0" font-family="'Cascadia Code', Consolas, monospace" font-size="11" font-weight="700">SWAP</text>
+</svg>
