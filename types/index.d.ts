@@ -50,7 +50,124 @@ export declare class MemoryBridgeCompactionEngine extends BasicCompactionEngine 
     count: number;
     items: Array<{ id: string; kind: string; score: number; source: string; content: string }>;
   }>;
+  rememberProject(opts: SaveProjectMemoryOptions): Promise<SaveProjectMemoryResult>;
+  recallProject(opts?: RecallProjectMemoryOptions): Promise<RecallProjectMemoryResult>;
+  promoteSession(opts?: PromoteSessionOptions): Promise<PromoteSessionResult>;
+  compileBrief(opts?: CompileContextBriefOptions): Promise<ContextBriefResult>;
   getFeedbackReport(): string;
+}
+
+export type ProjectMemoryKind = 'constraint' | 'decision' | 'architecture' | 'pitfall' | 'preference';
+export type ProjectMemoryScope = 'repo' | 'owner';
+
+export interface ProjectMemoryItem {
+  id: string;
+  repo: string;
+  scope: ProjectMemoryScope;
+  kind: ProjectMemoryKind | string;
+  content: string;
+  files: string[];
+  symbols: string[];
+  status: 'active' | 'superseded';
+  t_created: string;
+  t_invalid: string | null;
+  superseded_by: string | null;
+}
+
+export interface SaveProjectMemoryOptions {
+  repo?: string;
+  kind?: ProjectMemoryKind;
+  content?: string;
+  files?: string[];
+  symbols?: string[];
+  scope?: ProjectMemoryScope;
+  swapDir?: string;
+}
+
+export interface SaveProjectMemoryResult {
+  status: 'written' | 'duplicate' | 'error';
+  item: ProjectMemoryItem | null;
+  supersededIds: string[];
+}
+
+export interface RecallProjectMemoryOptions {
+  repo?: string;
+  query?: string;
+  topK?: number;
+  includeOwner?: boolean;
+  includeHistory?: boolean;
+  swapDir?: string;
+}
+
+export interface RecalledProjectMemoryItem {
+  id: string;
+  repo: string;
+  scope: ProjectMemoryScope;
+  kind: string;
+  status: 'active' | 'superseded';
+  tag: string;
+  score: number;
+  t_created: string;
+  t_invalid: string | null;
+  superseded_by: string | null;
+  files: string[];
+  symbols: string[];
+  content: string;
+}
+
+export interface RecallProjectMemoryResult {
+  repo: string;
+  count: number;
+  items: RecalledProjectMemoryItem[];
+}
+
+export interface PromoteSessionOptions {
+  sessionId?: string;
+  repo?: string;
+  swapDir?: string;
+  dryRun?: boolean;
+}
+
+export interface PromoteSessionResult {
+  sessionId: string;
+  repo: string;
+  dryRun: boolean;
+  candidates: Array<{
+    unit_id: string;
+    kind: string;
+    content: string;
+    files: string[];
+    symbols: string[];
+    step_index: number | null;
+  }>;
+  results?: Array<{ unit_id: string; status: string; id: string | null; supersededIds: string[] }>;
+  stats: { scanned: number; candidates: number; written: number; duplicates: number; superseded: number };
+}
+
+export interface CompileContextBriefOptions {
+  repo?: string;
+  sessionId?: string;
+  task?: string;
+  maxChars?: number;
+  swapDir?: string;
+}
+
+export interface ContextBriefResult {
+  brief: string;
+  chars: number;
+  repo: string;
+  sessionId: string | null;
+  stats: {
+    projectItems: number;
+    ownerItems: number;
+    sessionConstraints: number;
+    sessionDecisions: number;
+    sessionOpenTasks: number;
+    modifiedFiles: number;
+    swapHits: number;
+    budget: number;
+    truncated: boolean;
+  };
 }
 
 export declare function createMemoryBridgeCompactionEngine<T extends new (...args: any[]) => any>(
@@ -92,6 +209,11 @@ export declare class MemoryBridgeClient {
   promote(params: Record<string, any>, signal?: AbortSignal): Promise<Record<string, any>>;
   memoryRecall(params: Record<string, any>, signal?: AbortSignal): Promise<Record<string, any>>;
 }
+
+export declare function saveProjectMemory(opts: SaveProjectMemoryOptions): SaveProjectMemoryResult;
+export declare function recallProjectMemory(opts?: RecallProjectMemoryOptions): RecallProjectMemoryResult;
+export declare function promoteSessionToProject(opts?: PromoteSessionOptions): PromoteSessionResult;
+export declare function compileContextBrief(opts?: CompileContextBriefOptions): ContextBriefResult;
 
 export declare function normalizeDshMessages(dshMessages?: Array<Record<string, any>>): Array<Record<string, any>>;
 

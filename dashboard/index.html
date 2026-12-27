@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>dsh-plugin-memory-bridge · Virtual-Memory Compaction Lab</title>
+  <title>dsh-plugin-memory-bridge · Virtual-Memory Compaction & Cross-Session Lab</title>
   <style>
     :root {
       --bg: #080c14;
@@ -207,6 +207,7 @@
       margin-top: 10px; padding: 10px 12px; border-radius: 8px;
       background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.45);
       font-family: var(--mono); font-size: 12px; line-height: 1.5; display: none;
+      overflow-wrap: anywhere; word-break: break-word;
       animation: pageIn 0.45s ease;
     }
     @keyframes pageIn {
@@ -224,6 +225,7 @@
       background: #090e18; border: 1px solid #1e293b; border-radius: 8px;
       padding: 12px; font-family: var(--mono); font-size: 11.8px; color: #cbd5e1;
       line-height: 1.55; white-space: pre-wrap; margin-top: 10px;
+      overflow-wrap: anywhere; word-break: break-word;
     }
     .dropzone {
       border: 1.5px dashed #334155; border-radius: 10px; padding: 14px 16px;
@@ -267,7 +269,7 @@
       <div class="brand-icon">MB</div>
       <div>
         <h1>dsh-plugin-memory-bridge · 虚拟内存压缩实时面板</h1>
-        <p>0 LLM Tokens · 持久化多轮 carry_state · Swap 精确回捞 · 三级高可用兜底（v0.3.0）</p>
+        <p>会话内压缩 + 跨会话项目记忆 + 防失忆简报 · 0 LLM Tokens · 零外部依赖（v0.4.0）</p>
       </div>
     </div>
     <div class="controls">
@@ -303,7 +305,7 @@
     <div class="kpi">
       <div class="kpi-label">本地纯 JS 压缩耗时</div>
       <div class="kpi-val c-amber" id="kpiLatency">—</div>
-      <div class="kpi-sub">零 Python 依赖 · 打包仅 20 kB</div>
+      <div class="kpi-sub">零 Python / 零 npm 依赖 · 纯 Node 18+ ESM</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Swap 卸载 &amp; 状态持久化</div>
@@ -356,6 +358,30 @@
           <div class="swap-controls" id="swapChips"></div>
           <div class="swap-result" id="swapResult"></div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane" style="margin-bottom:18px;border-color:rgba(167,139,250,0.35)">
+    <div class="pane-head">
+      <span>🧠 跨会话项目记忆 &amp; 子代理防失忆简报（Cross-Session &amp; Brief）</span>
+      <span id="briefBadge" style="font-family:var(--mono);font-size:11.5px;color:var(--purple)">repo:memory_bridge · 待升格</span>
+    </div>
+    <div class="pane-body" style="max-height:none">
+      <div class="step-pills" style="margin:0">
+        <span class="step-pill"><strong>1</strong>把第 1 轮会话升格到 <code>repo:memory_bridge</code></span>
+        <span class="step-pill"><strong>2</strong>新会话 / 子代理输入任务，一键编译 <code>&lt;=1500</code> 字开工简报</span>
+      </div>
+      <div class="swap-controls" style="margin-top:2px">
+        <input class="swap-input" id="briefTask" value="继续补齐 parser 单测并回捞 MAX_WAL_FRAMES 4096" />
+        <button id="btnPromote" style="background:#16253f;border-color:var(--purple);color:var(--purple)">⬆ 升格第 1 轮会话</button>
+        <button class="btn-primary" id="btnBrief">🧩 编译开工简报</button>
+      </div>
+      <div class="swap-controls" id="projectChips" style="margin-top:0"></div>
+      <pre class="report-pre" id="briefOut" style="margin-top:0;min-height:96px">点击「⬆ 升格第 1 轮会话」写入项目长期记忆，再点击「🧩 编译开工简报」生成子代理开工简报。</pre>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--muted)">
+        <span id="briefStats">项目铁律 0 条 · 会话待办 0 条 · Swap 命中 0 条</span>
+        <span id="briefChars" style="font-family:var(--mono)">0 / 1500 chars</span>
       </div>
     </div>
   </section>
@@ -498,12 +524,36 @@ const SCENARIOS = {
 
 let currentKey = "zh";
 let isCompacted = false;
+let compactRunId = 0;
+let compactTimers = [];
 
 const $ = (id) => document.getElementById(id);
+const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => (
+  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+));
+
+const BRIEF_TASKS = {
+  zh: "继续补齐 parser 单测并回捞 MAX_WAL_FRAMES 4096",
+  en: "Continue auth tests and recall POOL_TIMEOUT_MS 12345",
+  sec: "复核密钥脱敏并回捞 ERR_CODE_8848 报错堆栈"
+};
+
+function resetBriefCard() {
+  PROJECT_MEMORY.length = 0;
+  $("briefTask").value = BRIEF_TASKS[currentKey] || BRIEF_TASKS.zh;
+  $("briefOut").textContent = "点击「⬆ 升格第 1 轮会话」写入项目长期记忆，再点击「🧩 编译开工简报」生成子代理开工简报。";
+  $("briefStats").textContent = "项目铁律 0 条 · 会话待办 0 条 · Swap 命中 0 条";
+  $("briefChars").textContent = "0 / 1500 chars";
+  $("briefBadge").textContent = "repo:memory_bridge · 待升格";
+  renderProjectChips();
+}
 
 function renderRaw() {
   const sc = SCENARIOS[currentKey];
   isCompacted = false;
+  compactRunId += 1;
+  compactTimers.forEach((t) => clearTimeout(t));
+  compactTimers = [];
   $("rawFeed").innerHTML = sc.items.map((it, i) => `
     <div class="msg-card" id="raw-${i}">
       <div class="msg-meta">
@@ -528,17 +578,28 @@ function renderRaw() {
     $(id).style.display = "none";
     $(id).classList.remove("visible");
   });
+  $("tier1List").innerHTML = "";
+  $("tier2List").innerHTML = "";
+  $("tier3List").innerHTML = "";
   $("swapResult").style.display = "none";
+  $("swapResult").innerHTML = "";
+  $("swapChips").innerHTML = "";
+  $("swapQuery").value = "";
+  resetBriefCard();
 }
 
 function runCompactAnimation() {
   const sc = SCENARIOS[currentKey];
+  const runId = ++compactRunId;
+  compactTimers.forEach((t) => clearTimeout(t));
+  compactTimers = [];
   isCompacted = true;
   const ratio = ((sc.compactedChars / sc.rawChars) * 100).toFixed(1);
   const savedPct = (100 - Number(ratio)).toFixed(1);
 
   sc.items.forEach((it, i) => {
-    setTimeout(() => {
+    compactTimers.push(setTimeout(() => {
+      if (runId !== compactRunId) return;
       const el = $(`raw-${i}`);
       if (!el) return;
       el.classList.add(it.action);
@@ -548,10 +609,11 @@ function runCompactAnimation() {
           '<span class="secret-redacted">[REDACTED_SECRET]</span>'
         );
       }
-    }, i * 75);
+    }, i * 75));
   });
 
-  setTimeout(() => {
+  compactTimers.push(setTimeout(() => {
+    if (runId !== compactRunId) return;
     $("pressureFill").style.width = `${Math.max(4, Number(ratio))}%`;
     $("pressureFill").classList.add("healthy");
     $("pressureText").textContent = `${sc.compactedChars.toLocaleString()} chars (${ratio}%) · 释放 ${savedPct}%`;
@@ -564,27 +626,30 @@ function runCompactAnimation() {
     $("kpiSwap").textContent = `${sc.swap.length} 槽位`;
 
     $("emptyState").style.display = "none";
-    $("tier1List").innerHTML = sc.tier1.map((t) => `<li>${t}</li>`).join("");
-    $("tier2List").innerHTML = sc.tier2.map((t) => `<li>${t}</li>`).join("");
-    $("tier3List").innerHTML = sc.tier3.map((t) => `<li>${t}</li>`).join("");
+    $("tier1List").innerHTML = sc.tier1.map((t) => `<li>${escHtml(t)}</li>`).join("");
+    $("tier2List").innerHTML = sc.tier2.map((t) => `<li>${escHtml(t)}</li>`).join("");
+    $("tier3List").innerHTML = sc.tier3.map((t) => `<li>${escHtml(t)}</li>`).join("");
 
     ["tier1Box", "tier2Box", "tier3Box"].forEach((id, idx) => {
       $(id).style.display = "block";
-      setTimeout(() => $(id).classList.add("visible"), idx * 120 + 40);
+      compactTimers.push(setTimeout(() => {
+        if (runId !== compactRunId) return;
+        $(id).classList.add("visible");
+      }, idx * 120 + 40));
     });
 
     $("swapBay").style.display = "block";
     $("swapQuery").value = sc.swap[0].needle;
     $("swapChips").innerHTML = sc.swap.map((s) =>
-      `<button class="swap-chip" data-needle="${s.needle}">⚡ 探针: ${s.needle}</button>`
+      `<button class="swap-chip" data-needle="${escHtml(s.needle)}">⚡ 探针: ${escHtml(s.needle)}</button>`
     ).join("");
-    document.querySelectorAll(".swap-chip").forEach((btn) => {
+    document.querySelectorAll("#swapChips .swap-chip").forEach((btn) => {
       btn.onclick = () => {
         $("swapQuery").value = btn.dataset.needle;
         runSwapRecall();
       };
     });
-  }, 240);
+  }, 240));
 }
 
 function runSwapRecall() {
@@ -596,10 +661,10 @@ function runSwapRecall() {
   void box.offsetWidth;
   if (hit) {
     box.style.borderColor = "rgba(16, 185, 129, 0.55)";
-    box.innerHTML = `<div style="color:var(--green);margin-bottom:4px">✓ Page-In 精确命中（source: exact_needle · score: 0.8500）</div>${hit.content.replace(/\n/g, "<br>")}`;
+    box.innerHTML = `<div style="color:var(--green);margin-bottom:4px">✓ Page-In 精确命中（source: exact_needle · score: 0.8500）</div>${escHtml(hit.content).replace(/\n/g, "<br>")}`;
   } else {
     box.style.borderColor = "rgba(245, 158, 11, 0.55)";
-    box.innerHTML = `<span style="color:var(--amber)">未在当前场景 Swap 中找到 "${q}"，试试点击上方快捷探针。</span>`;
+    box.innerHTML = `<span style="color:var(--amber)">未在当前场景 Swap 中找到 "${escHtml(q)}"，试试点击上方快捷探针。</span>`;
   }
   box.style.display = "block";
 }
@@ -621,6 +686,9 @@ function formatStatsOutputs(st) {
   const comp = Number(st.totalCompactedColdChars || 0);
   const savedTok = Number(st.estimatedSavedTokens || 0);
   const recalls = Number(st.swapRecalls || 0);
+  const pSaved = Number(st.projectMemoriesSaved || 0);
+  const pRecalls = Number(st.projectRecalls || 0);
+  const briefs = Number(st.briefsCompiled || 0);
   const avgMs = total ? (Number(st.totalLatencyMs || 0) / total).toFixed(1) : "0.0";
   const ratioNum = raw ? Math.min(1, comp / raw) : 0;
   const savedPct = raw ? ((1 - ratioNum) * 100).toFixed(1) : "0.0";
@@ -636,17 +704,22 @@ function formatStatsOutputs(st) {
     `│  冷区释放比例   : [${bar}] ${savedPct}%`,
     `│  估算节省 Token : ~${savedTok.toLocaleString("en-US")} Tokens (0 LLM Cost)`,
     `│  Swap 精确回捞  : ${recalls} 次`,
+    `│  跨会话记忆/召回 : ${pSaved} / ${pRecalls} 次`,
+    `│  防失忆简报     : ${briefs} 次`,
     `│  平均压缩延迟   : ${avgMs} ms`,
     "╰──────────────────────────────────────────────────────╯",
   ].join("\n");
 
   const markdown = [
     "### dsh-plugin-memory-bridge 脱敏使用统计",
-    `- 插件版本：${st.version || "0.3.0"}`,
+    `- 插件版本：${st.version || "0.4.0"}`,
     `- 累计压缩次数：${total}（内置纯JS: ${jsCnt} / Python后端: ${pyCnt} / LLM降级: ${llmCnt}）`,
     `- 平均冷区压缩比：${ratioPct}（释放 ${savedPct}%）`,
     `- 估算累计节省 Token：~${savedTok.toLocaleString("en-US")}`,
     `- Swap 回捞次数：${recalls}`,
+    `- 跨会话记忆写入：${pSaved}`,
+    `- 跨会话记忆召回：${pRecalls}`,
+    `- 防失忆简报编译：${briefs}`,
     `- 平均压缩耗时：${avgMs} ms`,
   ].join("\n");
 
@@ -683,12 +756,15 @@ function applyStats(st, sourceLabel) {
 
 async function loadTelemetry() {
   const demoStats = {
-    version: "0.3.0",
+    version: "0.4.0",
     totalCompactions: 6,
     standaloneCompactions: 6,
     remoteCompactions: 0,
     llmFallbacks: 0,
     swapRecalls: 3,
+    projectMemoriesSaved: 4,
+    projectRecalls: 3,
+    briefsCompiled: 2,
     totalColdRawChars: 21456,
     totalCompactedColdChars: 1179,
     estimatedSavedTokens: 8110,
@@ -717,7 +793,7 @@ function handleStatsFile(file) {
         throw new Error("缺少 totalCompactions 字段");
       }
       applyStats(parsed, `已加载：${file.name}`);
-      $("privacyCheck").textContent = "✓ 已本地解析并过滤：仅提取 9 个纯数字统计字段，未读取任何其他内容";
+      $("privacyCheck").textContent = "✓ 已本地解析并过滤：仅提取纯数字统计字段，未读取任何其他内容";
     } catch (err) {
       $("privacyCheck").textContent = `⚠ 文件格式无效（请选择 _stats.json）：${err.message}`;
       $("privacyCheck").style.color = "var(--amber)";
@@ -738,10 +814,95 @@ dropzone.ondrop = (e) => {
   handleStatsFile(e.dataTransfer?.files?.[0]);
 };
 
+// 跨会话项目记忆 & 子代理开工简报演示（对应 promoteSessionToProject / compileContextBrief）
+const PROJECT_MEMORY = [];
+
+function renderProjectChips() {
+  $("projectChips").innerHTML = PROJECT_MEMORY.length
+    ? PROJECT_MEMORY.map((m) =>
+        `<span class="swap-chip" style="border-color:rgba(167,139,250,0.45);color:var(--purple);max-width:100%;overflow-wrap:anywhere">[${escHtml(m.kind)}] ${escHtml(m.content.slice(0, 48))}${m.content.length > 48 ? "…" : ""}</span>`
+      ).join("")
+    : `<span style="font-size:11.5px;color:var(--muted)">项目记忆库为空（升格后此处显示 repo:memory_bridge 中的活跃条目）</span>`;
+}
+
+function demoSafeText(text) {
+  return String(text || "").replace(/sk-[A-Za-z0-9]{8,}/g, "[REDACTED_SECRET]");
+}
+
+function demoSeeds() {
+  const sc = SCENARIOS[currentKey];
+  const seeds = [];
+  const cons = sc.items.find((it) => it.kind === "cons");
+  if (cons) seeds.push({ kind: "constraint", content: demoSafeText(cons.text) });
+  const dec = [...sc.items].reverse().find((it) => it.kind === "dec" && it.action === "pinned");
+  if (dec) seeds.push({ kind: "decision", content: demoSafeText(dec.text) });
+  return seeds;
+}
+
+function promoteDemoSession() {
+  const seeds = demoSeeds();
+  let added = 0;
+  for (const s of seeds) {
+    if (PROJECT_MEMORY.some((m) => m.content === s.content)) continue;
+    PROJECT_MEMORY.push({ ...s, status: "active" });
+    added += 1;
+  }
+  renderProjectChips();
+  $("briefBadge").textContent = `repo:memory_bridge · 已升格 ${PROJECT_MEMORY.length} 条`;
+  $("briefOut").textContent = added
+    ? `✓ 已将当前场景（${currentKey}）中的 ${added} 条活跃硬约束/决策升格到 repo:memory_bridge（自动脱敏 · 同文去重 · 按 repo 隔离）。\n\n现在可模拟「新会话 / 子代理」输入任务并编译开工简报。`
+    : "✓ 当前场景会话已升格，重复执行按同文去重，不产生冗余条目。";
+  $("briefChars").textContent = `${$("briefOut").textContent.length} / 1500 chars`;
+}
+
+function compileDemoBrief() {
+  const budget = 1500;
+  const sc = SCENARIOS[currentKey];
+  const cons = sc.items.find((it) => it.kind === "cons");
+  const dec = [...sc.items].reverse().find((it) => it.kind === "dec" && it.action === "pinned");
+  const todo = sc.items.find((it) => it.kind === "todo" && it.action === "pinned") || sc.items.find((it) => it.kind === "todo");
+  const files = [...new Set(sc.items.flatMap((it) =>
+    String(it.text).match(/[A-Za-z0-9_\-./]+\.(?:py|ts|tsx|js|mjs|json|md|yaml|yml|go|rs|java|cpp)/g) || []
+  ))];
+  const hotLines = ["- 会话轮次：第 1 轮"];
+  if (cons) hotLines.push(`- 硬约束：${demoSafeText(cons.text)}`);
+  if (dec) hotLines.push(`- 最新决策：${demoSafeText(dec.text)}`);
+  if (todo) hotLines.push(`- 未闭环待办：${demoSafeText(todo.text)}`);
+  if (files.length) hotLines.push(`- 已修改文件：${files.slice(0, 4).join(", ")}`);
+  const swapFirst = sc.swap[0];
+  const sections = [
+    { title: "【项目长期铁律与相关决策】", lines: PROJECT_MEMORY.map((m) => `- [${m.kind}] ${m.content}`) },
+    { title: "【当前会话热状态】", lines: hotLines },
+    { title: "【相关 Swap 冷区指针】", lines: swapFirst
+      ? [`- [Swap·${swapFirst.kind || "exploration"}] ${swapFirst.content.replace(/\n+/g, " ").slice(0, 130)}`]
+      : [] },
+  ];
+  const out = ["【开工简报 · repo:memory_bridge · session:subagent_new】"];
+  let used = out[0].length + 1;
+  for (const sec of sections) {
+    if (!sec.lines.length || used + sec.title.length + 2 > budget) continue;
+    let added = 0;
+    for (const line of sec.lines) {
+      const titleCost = added === 0 ? sec.title.length + 2 : 0;
+      if (used + titleCost + line.length + 1 > budget) break;
+      if (added === 0) { out.push("", sec.title); used += sec.title.length + 2; }
+      out.push(line); used += line.length + 1; added += 1;
+    }
+  }
+  const brief = out.join("\n").trim().slice(0, budget);
+  $("briefOut").textContent = brief;
+  $("briefChars").textContent = `${brief.length} / 1500 chars`;
+  const swapHit = swapFirst && brief.includes(swapFirst.needle) ? 1 : 0;
+  $("briefStats").textContent = `项目铁律 ${PROJECT_MEMORY.length} 条 · 会话待办 ${todo ? 1 : 0} 条 · Swap 命中 ${swapHit} 条`;
+  $("briefBadge").textContent = `repo:memory_bridge · 简报 ${brief.length} 字`;
+}
+
 $("scenarioSelect").onchange = (e) => { currentKey = e.target.value; renderRaw(); };
 $("btnCompact").onclick = runCompactAnimation;
 $("btnReset").onclick = renderRaw;
 $("btnRecall").onclick = runSwapRecall;
+$("btnPromote").onclick = promoteDemoSession;
+$("btnBrief").onclick = compileDemoBrief;
 $("btnCopyReport").onclick = async () => {
   try {
     await navigator.clipboard.writeText(currentMarkdownReport || $("statsPre").textContent);

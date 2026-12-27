@@ -205,9 +205,16 @@ test("重启不断链 + 动态自适应预算 + 英文双语抽取 + 可选 Tool
     };
 
     const e1 = new Engine(mockCtx, { swapDir: tmpDir, statsPath: path.join(tmpDir, "_stats.json") });
-    assert.equal(registeredTools.length, 1);
-    assert.equal(registeredTools[0].name, "memory_bridge_swap_recall");
+    assert.equal(registeredTools.length, 5);
+    assert.deepEqual(registeredTools.map((t) => t.name), [
+      "memory_bridge_swap_recall",
+      "memory_bridge_project_remember",
+      "memory_bridge_project_recall",
+      "memory_bridge_promote",
+      "memory_bridge_brief",
+    ]);
     assert.equal(typeof registeredCommands["mb-stats"], "function");
+    assert.equal(typeof registeredCommands["mb-brief"], "function");
 
     const agent = { session: { id: "restart_en_s1" }, options: {} };
     // 第 1 轮：纯英文工程会话（硬约束 + 初始决策 + 待办 + 英文科普防误抽 + 大文件常量）
