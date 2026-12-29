@@ -7,6 +7,7 @@ import path from "node:path";
 
 import { normalizeDshMessages } from "../lib/normalize.js";
 import { createMemoryBridgeCompactionEngine } from "../lib/engine-factory.js";
+import { localCompactContext } from "../lib/local-compactor.js";
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "dsh-mb-test-"));
@@ -267,6 +268,43 @@ test("重启不断链 + 动态自适应预算 + 英文双语抽取 + 可选 Tool
       messages: [{ role: "user", content: [{ type: "text", text: shortMsg }] }],
     }, { session: { id: "short_cold_s1" } });
     assert.ok(rShort.summary[0].text.length < shortMsg.length);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("appendOnlyPrefix 多轮压缩：第 2 轮冻结第 1 轮前缀并追加新决策", () => {
+  const tmpDir = makeTempDir();
+  try {
+    const sessionId = "append_only_prefix_s1";
+    const r1 = localCompactContext({
+      sessionId,
+      keepRecentTurns: 0,
+      swapDir: tmpDir,
+      appendOnlyPrefix: true,
+      messages: [
+        { role: "user", content: "硬约束：严禁改动 v2_final 默认参数，大文件必须留在 E 盘。" },
+        { role: "assistant", content: "初始方案定为在 app/core/cache.py 使用 Redis 缓存。" },
+      ],
+    });
+    assert.ok(r1.carry_state.prefix_block.length > 0);
+    assert.ok(Array.isArray(r1.carry_state.prefix_lines) && r1.carry_state.prefix_lines.length > 0);
+    assert.equal(r1.stats.prefix_lcp_ratio, 0);
+
+    const r2 = localCompactContext({
+      sessionId,
+      keepRecentTurns: 0,
+      swapDir: tmpDir,
+      prevState: r1.carry_state,
+      appendOnlyPrefix: true,
+      messages: [
+        { role: "assistant", content: "复盘后决定放弃 Redis，改用本地 SQLite WAL 存 app/core/cache.py。" },
+      ],
+    });
+    assert.ok(r2.carry_state.prefix_block.startsWith(r1.carry_state.prefix_block));
+    assert.match(r2.carry_state.prefix_block, /Redis/);
+    assert.match(r2.carry_state.prefix_block, /SQLite WAL/);
+    assert.equal(r2.stats.prefix_lcp_ratio, 1);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

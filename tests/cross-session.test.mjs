@@ -7,6 +7,7 @@ import path from "node:path";
 import { createMemoryBridgeCompactionEngine } from "../lib/engine-factory.js";
 import {
   compileContextBrief,
+  isTtlExpired,
   promoteSessionToProject,
   recallProjectMemory,
   saveProjectMemory,
@@ -392,6 +393,143 @@ test("MemoryBridgeCompactionEngine 宿主工具自动注册：5 个工具全部�
     assert.equal(stats.briefsCompiled, 1);
     assert.equal(stats.swapRecalls, 1);
     assert.doesNotMatch(engine.getFeedbackReport(), /v2_final/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("ttlDays 写入过期时间，过期条目在 recall 与 compileContextBrief 中自动过滤", () => {
+  const tmpDir = makeTempDir();
+  try {
+    const permanent = saveProjectMemory({
+      repo: "ttl_repo",
+      kind: "constraint",
+      content: "永久约束：严禁改动 v2_final 默认参数",
+      swapDir: tmpDir,
+    });
+    const temporary = saveProjectMemory({
+      repo: "ttl_repo",
+      kind: "constraint",
+      content: "临时约束：ttl_only_flag 到期后应自动失效",
+      ttlDays: 2,
+      swapDir: tmpDir,
+    });
+    assert.equal(permanent.status, "written");
+    assert.equal(permanent.item.t_expired, null);
+    assert.equal(temporary.status, "written");
+    assert.ok(temporary.item.t_expired);
+    const ttlDelta = Date.parse(temporary.item.t_expired) - Date.now();
+    assert.ok(ttlDelta > 86400_000 && ttlDelta <= 2 * 86400_000 + 5000);
+    assert.equal(isTtlExpired(permanent.item), false);
+    assert.equal(isTtlExpired(temporary.item), false);
+
+    // 将 TTL 记忆的到期时间改为过去，模拟自然过期
+    const fp = path.join(tmpDir, "projects", "ttl_repo.json");
+    const stored = JSON.parse(fs.readFileSync(fp, "utf-8"));
+    const row = stored.items.find((it) => it.id === temporary.item.id);
+    row.t_expired = new Date(Date.now() - 1000).toISOString();
+    fs.writeFileSync(fp, JSON.stringify(stored, null, 2), "utf-8");
+    assert.equal(isTtlExpired(row), true);
+    assert.equal(isTtlExpired(row, Date.now() - 2000), false);
+
+    const recalled = recallProjectMemory({
+      repo: "ttl_repo",
+      query: "v2_final ttl_only_flag 默认参数",
+      swapDir: tmpDir,
+    });
+    assert.ok(recalled.items.some((it) => it.id === permanent.item.id));
+    assert.ok(!recalled.items.some((it) => it.id === temporary.item.id));
+
+    const brief = compileContextBrief({
+      repo: "ttl_repo",
+      task: "v2_final ttl_only_flag 默认参数",
+      swapDir: tmpDir,
+    });
+    assert.match(brief.brief, /严禁改动 v2_final/);
+    assert.doesNotMatch(brief.brief, /ttl_only_flag/);
+    assert.equal(brief.stats.expiredSkipped, 1);
+
+    // 非 active 状态即使 TTL 已过也不计入过期跳过
+    row.status = "superseded";
+    fs.writeFileSync(fp, JSON.stringify(stored, null, 2), "utf-8");
+    assert.equal(isTtlExpired(row), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("compileContextBrief injectedVersions 同会话去重并在内容变更后刷新全文", () => {
+  const tmpDir = makeTempDir();
+  try {
+    const saved = saveProjectMemory({
+      repo: "dedupe_repo",
+      kind: "constraint",
+      content: "严禁修改 dedupe_target 配置文件",
+      swapDir: tmpDir,
+    });
+    assert.equal(saved.status, "written");
+
+    const first = compileContextBrief({
+      repo: "dedupe_repo",
+      task: "dedupe_target 配置",
+      swapDir: tmpDir,
+    });
+    assert.match(first.brief, /严禁修改 dedupe_target 配置文件/);
+    assert.equal(first.stats.dedupedItems, 0);
+    assert.equal(first.stats.charsSavedByDedupe, 0);
+    const firstVer = first.injectedVersions[saved.item.id];
+    assert.match(firstVer, /^[0-9a-f]{8}$/);
+
+    const second = compileContextBrief({
+      repo: "dedupe_repo",
+      task: "dedupe_target 配置",
+      swapDir: tmpDir,
+      injectedVersions: first.injectedVersions,
+    });
+    assert.doesNotMatch(second.brief, /严禁修改 dedupe_target 配置文件/);
+    assert.match(
+      second.brief,
+      new RegExp(`- \\[同会话已注入未变更\\] 沿用前文铁律（1 条：${saved.item.id}）`),
+    );
+    assert.equal(second.stats.dedupedItems, 1);
+    assert.ok(second.stats.charsSavedByDedupe > 0);
+    assert.equal(second.injectedVersions[saved.item.id], firstVer);
+
+    // 修改落盘内容使版本号变化，应重新输出全文并刷新版本记录
+    const fp = path.join(tmpDir, "projects", "dedupe_repo.json");
+    const stored = JSON.parse(fs.readFileSync(fp, "utf-8"));
+    stored.items.find((it) => it.id === saved.item.id).content =
+      "严禁修改 dedupe_target_v2 配置文件（已更新）";
+    fs.writeFileSync(fp, JSON.stringify(stored, null, 2), "utf-8");
+
+    const third = compileContextBrief({
+      repo: "dedupe_repo",
+      task: "dedupe_target_v2 配置",
+      swapDir: tmpDir,
+      injectedVersions: second.injectedVersions,
+    });
+    assert.match(third.brief, /严禁修改 dedupe_target_v2 配置文件（已更新）/);
+    assert.equal(third.stats.dedupedItems, 0);
+    const thirdVer = third.injectedVersions[saved.item.id];
+    assert.notEqual(thirdVer, firstVer);
+    assert.match(thirdVer, /^[0-9a-f]{8}$/);
+
+    // 未显式传 injectedVersions 时缺省从 state.injected_versions 读取
+    saveCarryState(
+      "dedupe_s1",
+      { round: 1, carried_units: [], injected_versions: third.injectedVersions },
+      tmpDir,
+    );
+    const fourth = compileContextBrief({
+      repo: "dedupe_repo",
+      sessionId: "dedupe_s1",
+      task: "dedupe_target_v2 配置",
+      swapDir: tmpDir,
+    });
+    assert.doesNotMatch(fourth.brief, /严禁修改 dedupe_target_v2/);
+    assert.match(fourth.brief, /\[同会话已注入未变更\] 沿用前文铁律（1 条：/);
+    assert.equal(fourth.stats.dedupedItems, 1);
+    assert.equal(fourth.injectedVersions[saved.item.id], thirdVer);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

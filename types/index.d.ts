@@ -19,6 +19,8 @@ export interface MemoryBridgeCompactionConfig extends BasicCompactionConfig {
   adaptiveBudget?: boolean;
   /** 是否将冷数据卸载到 Swap，默认 true */
   offload?: boolean;
+  /** 多轮压缩时冻结 Tier 1 前缀仅追加新条目以保 KV-Cache，默认 false */
+  appendOnlyPrefix?: boolean;
   /** 自定义本地 Swap 与 carry_state 存储目录 */
   swapDir?: string;
   /** 自定义脱敏统计账本路径 */
@@ -40,6 +42,7 @@ export declare class MemoryBridgeCompactionEngine extends BasicCompactionEngine 
     | 'keepRecentTurns'
     | 'adaptiveBudget'
     | 'offload'
+    | 'appendOnlyPrefix'
     | 'swapDir'
     | 'useHybridLlm'
     | 'fallbackToBasicLlm'
@@ -70,6 +73,7 @@ export interface ProjectMemoryItem {
   symbols: string[];
   status: 'active' | 'superseded';
   t_created: string;
+  t_expired: string | null;
   t_invalid: string | null;
   superseded_by: string | null;
 }
@@ -81,6 +85,7 @@ export interface SaveProjectMemoryOptions {
   files?: string[];
   symbols?: string[];
   scope?: ProjectMemoryScope;
+  ttlDays?: number;
   swapDir?: string;
 }
 
@@ -150,6 +155,7 @@ export interface CompileContextBriefOptions {
   task?: string;
   maxChars?: number;
   swapDir?: string;
+  injectedVersions?: Record<string, string>;
 }
 
 export interface ContextBriefResult {
@@ -157,6 +163,7 @@ export interface ContextBriefResult {
   chars: number;
   repo: string;
   sessionId: string | null;
+  injectedVersions: Record<string, string>;
   stats: {
     projectItems: number;
     ownerItems: number;
@@ -165,6 +172,9 @@ export interface ContextBriefResult {
     sessionOpenTasks: number;
     modifiedFiles: number;
     swapHits: number;
+    expiredSkipped: number;
+    dedupedItems: number;
+    charsSavedByDedupe: number;
     budget: number;
     truncated: boolean;
   };
@@ -183,6 +193,7 @@ export declare function localCompactContext(opts: {
   budgetChars?: number;
   adaptiveBudget?: boolean;
   offload?: boolean;
+  appendOnlyPrefix?: boolean;
   swapDir?: string;
   prevState?: Record<string, any> | null;
 }): Record<string, any>;

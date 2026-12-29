@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.4.0-f59e0b?style=flat-square" alt="version 0.4.0" />
+  <img src="https://img.shields.io/badge/version-0.4.1-f59e0b?style=flat-square" alt="version 0.4.1" />
   <img src="https://img.shields.io/badge/LLM_Cost-0_Tokens-38bdf8?style=flat-square" alt="0 LLM Tokens" />
   <img src="https://img.shields.io/badge/dependencies-0_runtime-10b981?style=flat-square" alt="zero runtime dependencies" />
   <img src="https://img.shields.io/badge/node-%3E%3D18.18-slate?style=flat-square" alt="node >= 18.18" />
   <img src="https://img.shields.io/badge/license-MIT-a78bfa?style=flat-square" alt="MIT license" />
 </p>
 
-**DeepSeek Harness (`dsh`) 零依赖、零 LLM 成本「会话内压缩 + 跨会话项目记忆 + 防失忆简报」三位一体插件**（基于 Cordis 架构）。直接继承官方 `@deepseek-ai/dsh-compaction-basic`，复用官方 `ctx.tokenMeter` 与工具配对边界校验，用毫秒级本地归约替代 LLM 摘要；`v0.4.0` 进一步把会话内的硬约束与决策沉淀为跨会话工程记忆，并在新会话冷启动或派发子代理时编译出 `<=1500` 字的开工简报——**无需 Python、无需后台服务、零 npm 运行时依赖**。
+**DeepSeek Harness (`dsh`) 零依赖、零 LLM 成本「会话内压缩 + 跨会话项目记忆 + 防失忆简报」三位一体插件**（基于 Cordis 架构）。直接继承官方 `@deepseek-ai/dsh-compaction-basic`，复用官方 `ctx.tokenMeter` 与工具配对边界校验，用毫秒级本地归约替代 LLM 摘要；`v0.4.1` 支持短期项目约束 TTL 自动过期、同会话同版本记忆注入去重，以及 `appendOnlyPrefix` 多轮压缩追加冻结前缀以保 KV-Cache；同时在 `v0.4.0` 把会话内的硬约束与决策沉淀为跨会话工程记忆，并在新会话冷启动或派发子代理时编译出 `<=1500` 字的开工简报——**无需 Python、无需后台服务、零 npm 运行时依赖**。
 
 ---
 
@@ -33,6 +33,14 @@
 | **被压工具输出 / 报错栈** | 裁剪/摘要后难以原样找回 | 头尾保真卸载至 Swap，自动注册 `memory_bridge_swap_recall` 工具精确回捞 |
 | **短冷区安全保护** | 摘要大于原文会报错 | 动态自适应预算防触发 `summary-is-not-smaller` |
 | **高可用兜底** | — | `remote(可选ONNX)` → `standalone(内置纯JS)` → `BasicCompactionEngine(LLM)` |
+
+---
+
+## v0.4.1：短期记忆 TTL、注入去重与 KV-Cache 冻结前缀
+
+- **`ttlDays` 短期项目约束自动过期**：`saveProjectMemory` 与 `memory_bridge_project_remember` 支持可选 `ttlDays`，写入 `t_expired`；到期条目自动从召回与简报中跳过并计入 `stats.expiredSkipped`。
+- **`injectedVersions` 同会话同版本去重**：`compileContextBrief` 支持传入/返回 `injectedVersions`，同会话内内容未变更的条目不再重复注入正文，改为一行摘要引用并统计 `dedupedItems` 与 `charsSavedByDedupe`。
+- **`appendOnlyPrefix` 追加冻结前缀保 KV-Cache**：开启后多轮压缩的 Tier 1 严格保留上轮前缀行（0 字节偏移），新活跃约束/决策仅在预算内追加到末尾；`stats.prefix_lcp_ratio` 量化前缀稳定度（默认 `false` 保持向后兼容）。
 
 ---
 
